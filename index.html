@@ -856,6 +856,7 @@ body.paged header.top .top-right{flex:none}
     <label>Mật khẩu <input id="auth-pw" type="password" required maxlength="128" autocomplete="current-password" placeholder="Ít nhất 8 ký tự"></label>
     <p class="err" id="auth-err" hidden role="alert"></p>
     <button class="btn primary lg" id="auth-submit" type="submit">Đăng nhập</button>
+    <a class="btn lg" id="auth-hub" href="/sso/login" hidden>Tiếp tục với tài khoản chung</a>
     <p class="note" id="auth-note">Đăng nhập để lưu vườn của bạn trên mọi thiết bị. Mật khẩu được mã hóa trước khi lưu.</p>
   </form>
 </dialog>
@@ -1564,7 +1565,7 @@ async function syncGardenFromServer(){
   }catch(e){ renderGardenSync(false); }
 }
 async function refreshUser(){
-  try{ const r = await api('/api/auth/me'); state.user = r.user || null; }catch(e){ state.user = null; }
+  try{ const r = await api('/api/auth/me'); state.user = r.user || null; $('#auth-hub').hidden = !r.hub; }catch(e){ state.user = null; }
   renderAcct(); if (state.user) syncGardenFromServer();
 }
 async function logout(){

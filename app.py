@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 import auth
 import engine
 import plantcare
+import sso_client
 
 BASE = Path(__file__).parent
 
@@ -228,6 +229,18 @@ def need_user(req: Request):
     return user
 
 
+def hub_login(request: Request, ident: dict, response: Response):
+    """Đăng nhập tập trung: ánh xạ tài khoản hub sang tài khoản cục bộ rồi cấp cookie phiên như thường."""
+    start_session(response, request, auth.link_hub_user(ident["sub"], ident["name"]))
+    return response
+
+
+sso = sso_client.SSOClient(on_login=hub_login).install(app)
+# Cổng API (tùy chọn): đặt SSO_PROTECT_API=1 để chỉ nhận người đã đăng nhập hoặc Bearer token từ SSO.
+sso.protect_api(app, [r"^/predict", r"^/api/diagnose", r"^/api/chat"], "da1:predict",
+                session_ok=lambda r: current_user(r) is not None)
+
+
 @app.post("/api/auth/register")
 def register(data: Credentials, request: Request, response: Response):
     same_origin(request)
@@ -263,7 +276,7 @@ def logout(request: Request, response: Response):
 
 @app.get("/api/auth/me")
 def me(request: Request):
-    return {"user": current_user(request)}
+    return {"user": current_user(request), "hub": sso.enabled}
 
 
 @app.get("/api/garden")

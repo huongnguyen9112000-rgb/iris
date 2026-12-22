@@ -146,6 +146,26 @@ def login(email, password):
     return public_user(row)
 
 
+def link_hub_user(sub, name):
+    """Đăng nhập tập trung: tìm hoặc tạo tài khoản cục bộ ứng với tài khoản hub (không dùng được để đăng nhập bằng mật khẩu)."""
+    email = f"hub-{sub}@sso.local"
+    name = (name or "").strip()[:40] or "Người dùng"
+    for _ in range(2):
+        with conn() as c:
+            row = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+            if row:
+                if row["name"] != name:
+                    c.execute("UPDATE users SET name=? WHERE id=?", (name, row["id"]))
+                    row = c.execute("SELECT * FROM users WHERE id=?", (row["id"],)).fetchone()
+                return public_user(row)
+            try:
+                c.execute("INSERT INTO users (email, name, pw, created) VALUES (?,?,?,?)",
+                          (email, name, hash_password(secrets.token_urlsafe(32)), time.time()))
+            except sqlite3.IntegrityError:   # hai yêu cầu cùng lúc: vòng sau sẽ đọc được dòng vừa tạo
+                pass
+    raise AuthError(500, "Không tạo được tài khoản.")
+
+
 def _th(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
