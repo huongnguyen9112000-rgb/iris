@@ -66,6 +66,23 @@ def home():
 def health():
     return {"status": "healthy"}
 
+@app.get("/ready")
+def readiness():
+    """Readiness check: xác nhận mô hình đã nạp và SQLite có thể đọc."""
+    try:
+        artifact = engine.load()
+        with auth.conn() as db:
+            db.execute("SELECT 1").fetchone()
+    except Exception as exc:  # noqa: BLE001 - trả trạng thái gọn, không lộ thông tin nội bộ
+        raise HTTPException(status_code=503, detail={"status": "not_ready", "reason": type(exc).__name__})
+    return {
+        "status": "ready",
+        "model_version": artifact.get("version"),
+        "model_count": len(artifact.get("models", {})),
+        "database": "connected",
+    }
+
+
 
 @app.get("/api/info")
 def info():
