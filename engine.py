@@ -174,7 +174,7 @@ def predict_rows(rows, model_id=DEFAULT_MODEL):
 
 
 def predict_one(values, model_id=DEFAULT_MODEL):
-    """Dự đoán chính + đồng thuận 8 mô hình; chỉ biến đổi PCA một lần cho mẫu đầu vào."""
+    """Dự đoán chính + đồng thuận 8 mô hình, chỉ chạy PCA một lần."""
     art = load()
     X = np.asarray([values], dtype=float)
     base = predict_rows([values], model_id)[0]
@@ -205,4 +205,8 @@ def regions(model_id, nx=120, ny=80):
     gx = np.linspace(x0, x1, nx)
     gy = np.linspace(y0, y1, ny)
     mesh = np.array([[a, b] for b in gy for a in gx])
-    # Dùng phần còn lại của hàm hiện tại để tính và cache vùng quyết định.
+    pred = art["models"][model_id].predict(art["pca"].inverse_transform(mesh))
+    out = {"nx": nx, "ny": ny, "bounds": [float(x0), float(x1), float(y0), float(y1)],
+           "cells": "".join(str(int(v)) for v in pred)}
+    _REGIONS[model_id] = out
+    return out
