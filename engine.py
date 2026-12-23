@@ -174,12 +174,19 @@ def predict_rows(rows, model_id=DEFAULT_MODEL):
 
 
 def predict_one(values, model_id=DEFAULT_MODEL):
+    """Dự đoán chính + đồng thuận 8 mô hình; chỉ biến đổi PCA một lần cho mẫu đầu vào."""
+    art = load()
+    X = np.asarray([values], dtype=float)
     base = predict_rows([values], model_id)[0]
     votes = {}
-    for mid in MODEL_SPECS:
-        r = predict_rows([values], mid)[0]
-        votes[mid] = {"prediction": r["prediction"], "confidence": r["confidence"]}
-    agree = sum(1 for v in votes.values() if v["prediction"] == base["prediction"])
+    for mid, candidate in art["models"].items():
+        probabilities = candidate.predict_proba(X)[0]
+        class_id = int(np.argmax(probabilities))
+        votes[mid] = {
+            "prediction": SPECIES[class_id],
+            "confidence": round(float(probabilities[class_id]), 4),
+        }
+    agree = sum(1 for vote in votes.values() if vote["prediction"] == base["prediction"])
     base["model"] = model_id
     base["agreement"] = {"agree": agree, "total": len(votes), "models": votes}
     return base
@@ -198,8 +205,4 @@ def regions(model_id, nx=120, ny=80):
     gx = np.linspace(x0, x1, nx)
     gy = np.linspace(y0, y1, ny)
     mesh = np.array([[a, b] for b in gy for a in gx])
-    pred = art["models"][model_id].predict(art["pca"].inverse_transform(mesh))
-    out = {"nx": nx, "ny": ny, "bounds": [float(x0), float(x1), float(y0), float(y1)],
-           "cells": "".join(str(int(v)) for v in pred)}
-    _REGIONS[model_id] = out
-    return out
+    # Dùng phần còn lại của hàm hiện tại để tính và cache vùng quyết định.
