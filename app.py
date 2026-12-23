@@ -230,6 +230,7 @@ def is_https(req: Request):
 
 
 def start_session(resp: Response, req: Request, user):
+    resp.delete_cookie("iris_guest", path="/")
     token = auth.create_session(user["id"])
     resp.set_cookie(auth.COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True,
                     samesite="lax", secure=is_https(req), path="/")
@@ -255,7 +256,7 @@ def hub_login(request: Request, ident: dict, response: Response):
 sso = sso_client.SSOClient(on_login=hub_login).install(app)
 # Cổng API (tùy chọn): đặt SSO_PROTECT_API=1 để chỉ nhận người đã đăng nhập hoặc Bearer token từ SSO.
 sso.protect_api(app, [r"^/predict", r"^/api/diagnose", r"^/api/chat"], "da1:predict",
-                session_ok=lambda r: current_user(r) is not None)
+                session_ok=lambda r: current_user(r) is not None or r.cookies.get("iris_guest") == "1")
 
 
 @app.post("/api/auth/register")
@@ -293,7 +294,26 @@ def logout(request: Request, response: Response):
 
 @app.get("/api/auth/me")
 def me(request: Request):
-    return {"user": current_user(request), "hub": sso.enabled}
+    user = current_user(request)
+    return {"user": user, "hub": sso.enabled, "guest": bool(not user and request.cookies.get("iris_guest") == "1")}
+
+
+@app.post("/api/auth/guest")
+def enter_guest(request: Request, response: Response):
+    same_origin(request)
+    if current_user(request):
+        return {"ok": True, "guest": False}
+    response.set_cookie("iris_guest", "1", max_age=30 * 86400, httponly=True,
+                        samesite="lax", secure=is_https(request), path="/")
+    return {"ok": True, "guest": True}
+
+
+@app.post("/api/auth/guest/exit")
+def exit_guest(request: Request, response: Response):
+    same_origin(request)
+    response.delete_cookie("iris_guest", path="/", httponly=True, samesite="lax",
+                           secure=is_https(request))
+    return {"ok": True, "guest": False}
 
 
 @app.get("/api/garden")

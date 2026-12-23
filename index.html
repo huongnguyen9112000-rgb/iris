@@ -631,6 +631,9 @@ body.paged header.top .tabs{justify-content:flex-start;gap:2px}
 body.paged header.top .logo{flex:none}
 body.paged header.top .top-right{flex:none}
 @media (max-width:820px){body.paged header.top .tab{padding:10px 10px 8px}}
+.acct .guest-active{font-size:13px;color:var(--accent);font-weight:600;padding:6px 10px;border:1px solid var(--line);border-radius:99px;white-space:nowrap}
+.acct{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:520px){.acct{gap:5px}.acct .btn{padding:5px 9px;font-size:12px}}
 </style>
 </head>
 <body>
@@ -892,7 +895,7 @@ const MODEL_GROUPS = [{id:'svm', title:'SVM theo kernel'}, {id:'other', title:'T
 const state = {
   info:null, model:'svm_linear',
   values:{sepal_length:5.1,sepal_width:3.5,petal_length:1.4,petal_width:0.2},
-  result:null, regions:{}, seq:0, history:[], batch:null
+  result:null, regions:{}, seq:0, history:[], batch:null, guest:false, user:null
 };
 
 /* ---------- lưu trữ cục bộ ---------- */
@@ -1548,12 +1551,29 @@ function renderAcct(){
     const out = h('button',{class:'btn sm',type:'button',text:'Đăng xuất'});
     out.addEventListener('click', logout);
     box.append(h('span',{class:'me'}, h('span',{class:'av',text:(state.user.name||'?').trim().charAt(0).toUpperCase()}), h('span',{class:'nm',text:state.user.name})), out);
+  } else if (state.guest){
+    box.append(h('span',{class:'me guest-active',text:'✓ Đang ở chế độ khách'}));
+    const exit = h('button',{class:'btn sm',type:'button',text:'Thoát khách'});
+    exit.addEventListener('click', exitGuest);
+    box.append(exit);
   } else {
+    const guest = h('button',{class:'btn sm primary',type:'button',text:'Vào chế độ khách'});
+    guest.addEventListener('click', enterGuest);
     const b = h('button',{class:'btn sm',type:'button',text:'Đăng nhập'}); b.addEventListener('click', () => openAuth('login'));
-    const r = h('button',{class:'btn sm primary',type:'button',text:'Đăng ký'}); r.addEventListener('click', () => openAuth('register'));
-    box.append(b, r);
+    const r = h('button',{class:'btn sm',type:'button',text:'Đăng ký'}); r.addEventListener('click', () => openAuth('register'));
+    box.append(guest, b, r);
   }
   renderGardenSync();
+}
+async function enterGuest(){
+  try{
+    await api('/api/auth/guest', {});
+    state.guest = true; renderAcct();
+  }catch(e){ showError('Không thể bật chế độ khách: '+e.message); }
+}
+async function exitGuest(){
+  try{ await api('/api/auth/guest/exit', {}); }catch(e){}
+  state.guest = false; renderAcct();
 }
 async function syncGardenFromServer(){
   try{
@@ -1565,12 +1585,12 @@ async function syncGardenFromServer(){
   }catch(e){ renderGardenSync(false); }
 }
 async function refreshUser(){
-  try{ const r = await api('/api/auth/me'); state.user = r.user || null; $('#auth-hub').hidden = !r.hub; }catch(e){ state.user = null; }
+  try{ const r = await api('/api/auth/me'); state.user = r.user || null; state.guest = !state.user && !!r.guest; $('#auth-hub').hidden = !r.hub; }catch(e){ state.user = null; state.guest = false; }
   renderAcct(); if (state.user) syncGardenFromServer();
 }
 async function logout(){
   try{ await api('/api/auth/logout', {}); }catch(e){}
-  state.user = null; clearTimeout(gsync.t);
+  state.user = null; state.guest = false; clearTimeout(gsync.t);
   garden.plants = []; gstore.set([]); renderGarden(); renderAcct();
 }
 const authUI = {mode:'login'};
@@ -1601,7 +1621,7 @@ $('#auth-form').addEventListener('submit', async e => {
   try{
     const body = {email, password:pw}; if (authUI.mode==='register') body.name = $('#auth-name').value.trim();
     const r = await api('/api/auth/'+authUI.mode, body);
-    state.user = r.user; $('#auth').close(); renderAcct(); await syncGardenFromServer();
+    state.user = r.user; state.guest = false; $('#auth').close(); renderAcct(); await syncGardenFromServer();
   }catch(ex){ fail(ex.message || 'Không kết nối được máy chủ.'); }
   btn.disabled = false;
 });
